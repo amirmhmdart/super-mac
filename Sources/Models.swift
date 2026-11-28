@@ -372,7 +372,9 @@ final class ProtectionModel: ObservableObject {
             if !system.isEmpty {
                 let trashDir = home(".Trash").path
                 let cmd = system.map { "mv -f \(shellQuote($0.path)) \(shellQuote(trashDir + "/"))" }.joined(separator: "; ")
-                if runAsAdmin(cmd) { removed += system.count } else { failed += system.count }
+                _ = runAsAdmin(cmd)
+                let left = system.filter { FS.exists($0) }.count
+                removed += system.count - left; failed += left
             }
             for g in privacy where g.selected && !g.isRunning {
                 let f = FS.trash(g.urls)
@@ -673,9 +675,11 @@ final class AppsModel: ObservableObject {
             if !needAdmin.isEmpty {
                 let trashDir = home(".Trash").path
                 let cmd = needAdmin.map { "mv -f \(shellQuote($0.url.path)) \(shellQuote(trashDir + "/"))" }.joined(separator: "; ")
-                if runAsAdmin(cmd) {
-                    for app in needAdmin { _ = FS.trash(app.leftovers.map(\.url).filter { !PrefKeys.mustKeep($0) }); removed += 1; freed += app.totalSize }
-                } else { failed += needAdmin.map(\.name) }
+                _ = runAsAdmin(cmd)
+                for app in needAdmin {
+                    if FS.exists(app.url) { failed.append(app.name) }
+                    else { _ = FS.trash(app.leftovers.map(\.url).filter { !PrefKeys.mustKeep($0) }); removed += 1; freed += app.totalSize }
+                }
             }
             let of = FS.trash(orphanChosen.map(\.url))
             freed += orphanChosen.filter { !of.contains($0.url) }.reduce(0) { $0 + $1.size }
@@ -686,7 +690,7 @@ final class AppsModel: ObservableObject {
             orphans.removeAll { o in orphanChosen.contains { $0.id == o.id } && !of.contains(o.url) }
             message = failed.isEmpty
                 ? "Removed \(removed) app\(removed == 1 ? "" : "s")\(orphanChosen.isEmpty ? "" : " and \(orphanChosen.count) leftovers"). Everything is in the Trash if you change your mind."
-                : "Couldn't remove: \(failed.joined(separator: ", "))."
+                : "\(removed > 0 ? "Removed \(removed) app\(removed == 1 ? "" : "s"). " : "")Couldn't remove: \(failed.joined(separator: ", "))."
             withAnimation(.spring(response: 0.6, dampingFraction: 0.75)) { phase = .done }
         }
     }
