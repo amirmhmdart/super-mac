@@ -7,8 +7,8 @@ import ServiceManagement
 // MARK: - App info
 
 enum AppInfo {
-    static let version = "0.9"
-    static let label = "v0.9 beta"
+    static let version = "0.9.1"
+    static let label = "v0.9.1 beta"
     static let repo = "amirmhmdart/super-mac"
     static let repoURL = URL(string: "https://github.com/\(repo)")!
     static let releasesURL = URL(string: "https://github.com/\(repo)/releases/latest")!
@@ -71,9 +71,10 @@ final class Prefs: ObservableObject {
     @Published var menuBarFreeSpace: Bool { didSet { d.set(menuBarFreeSpace, forKey: "menuBarFreeSpace") } }
     @Published var reduceMotion: Bool { didSet { d.set(reduceMotion, forKey: "reduceMotion") } }
     @Published var launchAtLogin: Bool = false
+    @Published var autoUpdate: Bool { didSet { d.set(autoUpdate, forKey: "autoUpdate") } }
 
     // Automation
-    @Published var autoScan: Frequency { didSet { d.set(autoScan.rawValue, forKey: "autoScan") } }
+    @Published var autoScan: Frequency { didSet { d.set(autoScan.rawValue, forKey: "autoScan"); BackgroundAgent.sync() } }
     @Published var autoHour: Int { didSet { d.set(autoHour, forKey: "autoHour") } }
     @Published var autoClean: Bool { didSet { d.set(autoClean, forKey: "autoClean") } }
     @Published var autoCleanMinMB: Int { didSet { d.set(autoCleanMinMB, forKey: "autoCleanMinMB") } }
@@ -100,6 +101,7 @@ final class Prefs: ObservableObject {
         showInDock = b("showInDock", true)
         menuBarFreeSpace = b("menuBarFreeSpace", false)
         reduceMotion = b("reduceMotion", false)
+        autoUpdate = b("autoUpdate", true)
         autoScan = Frequency(rawValue: d.string(forKey: "autoScan") ?? "") ?? .off
         autoHour = i("autoHour", 11)
         autoClean = b("autoClean", false)
@@ -233,7 +235,6 @@ final class Automation: ObservableObject {
     @Published var lastResult: String?
     @Published var trashSize: Int64 = 0
     private var timer: Timer?
-    private var lastAlert: [String: Date] = [:]
     private let launched = Date()
     private var wakeObserver: NSObjectProtocol?
 
@@ -241,6 +242,7 @@ final class Automation: ObservableObject {
     static let autoKinds: [JunkKind] = [.caches, .logs, .temp, .savedState]
 
     func start() {
+        BackgroundAgent.sync()
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             Task { @MainActor in Automation.shared.tick() }
@@ -269,6 +271,7 @@ final class Automation: ObservableObject {
         }
         DiskForecast.shared.sample()
         watchdog()
+        Updater.shared.checkIfDue()
     }
 
     func runNow(automatic: Bool, forceClean: Bool = false) async {
@@ -296,18 +299,26 @@ final class Automation: ObservableObject {
         }
     }
 
+    /// Remembered on disk, so the background Autopilot (a separate process) and the app don't repeat each other's alerts.
     private func throttle(_ key: String, hours: Double) -> Bool {
-        if let t = lastAlert[key], Date().timeIntervalSince(t) < hours * 3600 { return false }
-        lastAlert[key] = Date()
+        let k = "alert." + key
+        if let t = UserDefaults.standard.object(forKey: k) as? Date, Date().timeIntervalSince(t) < hours * 3600 { return false }
+        UserDefaults.standard.set(Date(), forKey: k)
         return true
     }
 
-    func watchdog() {
+    /// The low-disk alert on its own: quick and synchronous, so the background Autopilot can run it before it exits.
+    func checkDisk() {
         let p = Prefs.shared
         let disk = SysInfo.disk()
         if p.lowDiskAlert, disk.total > 0, disk.free < Int64(p.lowDiskGB) << 30, throttle("disk", hours: 6) {
             Notifier.post("Your disk is almost full", "Only \(fmt(disk.free)) left. Open Super Mac to free up space.")
         }
+    }
+
+    func watchdog() {
+        let p = Prefs.shared
+        checkDisk()
         if p.downloadsAlert, throttle("downloadsCheck", hours: 24) {
             Task.detached(priority: .background) {
                 let size = FS.size(of: home("Downloads"))
@@ -334,27 +345,6 @@ final class Automation: ObservableObject {
             if t > 0, Double(m) / Double(t) > 0.92, throttle("mem", hours: 2) {
                 Notifier.post("Memory is running low", "Close a few heavy apps, or open Super Mac › Performance.")
             }
-        }
-    }
-}
-
-// MARK: - Update check (GitHub releases)
-
-@MainActor
-final class Updater: ObservableObject {
-    enum State: Equatable { case idle, checking, upToDate, available(String), failed }
-    @Published var state: State = .idle
-
-    func check() {
-        state = .checking
-        Task {
-            var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(AppInfo.repo)/releases/latest")!)
-            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            guard let (data, _) = try? await URLSession.shared.data(for: req),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tag = json["tag_name"] as? String else { state = .failed; return }
-            let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV")).components(separatedBy: "-")[0]
-            state = latest.compare(AppInfo.version, options: .numeric) == .orderedDescending ? .available(tag) : .upToDate
         }
     }
 }

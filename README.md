@@ -25,7 +25,7 @@
 
 ## Download
 
-**[⬇ Download Super Mac v0.9 beta (.dmg)](https://github.com/amirmhmdart/super-mac/releases/latest)**
+**[⬇ Download Super Mac v0.9.1 beta (.dmg)](https://github.com/amirmhmdart/super-mac/releases/latest)**
 
 1. Open the DMG and drag **Super Mac** to **Applications**.
 2. Open it. The first time, macOS says it can't verify the developer (the app isn't from the App Store).
@@ -44,7 +44,8 @@ Requires macOS 13 Ventura or newer. One universal app for Apple Silicon and Inte
 | **Applications** | Uninstall apps together with their support files, caches and preferences. Finds leftovers from apps you already deleted. |
 | **My Clutter** | Large & old files, duplicate copies and forgotten installers in Downloads. |
 | **Space Lens** | An interactive treemap of your disk. Click into folders to find what's huge. |
-| **Autopilot** *(new)* | Scheduled scans (daily / weekly / monthly), optional automatic cleanup of safe junk, and smart alerts for low disk space, a full Trash, a big Downloads folder and memory pressure. Catches up after sleep. |
+| **Autopilot** | Scheduled scans (daily / weekly / monthly), optional automatic cleanup of safe junk, and smart alerts for low disk space, a full Trash, a big Downloads folder and memory pressure. Keeps working when the app is closed *(new)*, and catches up after sleep. |
+| **Updates** *(new)* | Tells you when a new version is out and installs it in one click. |
 | **Mac Health** *(new)* | A live 0–100 score from disk, memory, junk, threats and Trash, with what's pulling it down. |
 | **Command Palette** *(new)* | Press ⌘K, type, hit Return. Every action without leaving the keyboard. |
 | **Disk Forecast** *(new)* | Learns how fast your disk fills and tells you roughly how many days you have left. |
@@ -67,7 +68,7 @@ Requires macOS 13 Ventura or newer. One universal app for Apple Silicon and Inte
 
 ## Safe by design
 
-- **Nothing leaves your Mac.** No account, no analytics, no ads. The only network call is the optional "Check for updates", which reads this repo's latest release.
+- **Nothing leaves your Mac.** No account, no analytics, no ads. The only network call is the update check, which reads this repo's latest release (twice a day at most; turn it off in Settings › General).
 - **Your files go to the Trash first.** Clutter, Applications and Space Lens never delete permanently, so you can always put things back.
 - **Junk is deleted only inside known junk folders** (`~/Library/Caches`, `~/Library/Logs`, temp…). Apple's own caches and caches of running apps are skipped.
 - **Autopilot only touches caches, logs, temp files and saved app states.** Never your documents, never the Trash.
@@ -93,6 +94,7 @@ No Xcode project needed, just the Command Line Tools:
 xcode-select --install          # once
 ./build.sh                      # builds build/SuperMac.app (universal)
 ./tools/make_dmg.sh             # packages dist/SuperMac-<version>-beta.dmg
+./tools/test.sh                 # runs the Ignore List tests
 ./tools/shots.sh                # renders screenshots into shots/
 ```
 
@@ -105,7 +107,10 @@ Sources/
   Models.swift         scanners and models for each module
   Prefs.swift          settings, history, Autopilot scheduler, notifications, update check
   SettingsAbout.swift  Settings and About pages
+  Update.swift         one-click updates from GitHub releases
+  Background.swift     app entry point, and Autopilot while the app is closed
   Core.swift           file system, shell and live system stats helpers
+tests/                 Ignore List tests (./tools/test.sh)
 art/                   3D glass illustrations
 assets/                About page photo and brand glyphs
 ```

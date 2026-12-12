@@ -1,7 +1,9 @@
 name: Build check
 
-# Compiles the app on a Mac for every push and pull request, so a change that
-# breaks the build shows a red cross on GitHub before it is merged.
+# On every push and pull request: compile the app for Apple Silicon and Intel and run the tests,
+# so a change that breaks the build or the Ignore List shows a red cross before it is merged.
+# On a version tag (v0.9.2-beta…): also build the full app and the DMG, and attach them to a
+# DRAFT release for the owner to try and publish.
 on:
   push:
   pull_request:
@@ -20,4 +22,29 @@ jobs:
             swiftc -O -parse-as-library -swift-version 5 -sdk "$SDK" -target $arch-apple-macos13.0 \
               Sources/*.swift -o "$RUNNER_TEMP/SuperMac-$arch"
           done
-          lipo -info "$RUNNER_TEMP/SuperMac-arm64"
+      - name: Ignore List tests
+        run: zsh tools/test.sh
+
+  package:
+    runs-on: macos-latest
+    needs: compile
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app
+        run: zsh build.sh
+      - name: Package the DMG
+        run: zsh tools/make_dmg.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SuperMac-dmg
+          path: dist/*.dmg
+      - name: Draft a release with the DMG
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.dmg --draft --title "Super Mac ${GITHUB_REF_NAME%-beta} beta" \
+            --notes-file docs/release-notes.md

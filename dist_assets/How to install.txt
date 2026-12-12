@@ -13,7 +13,7 @@ SUPER MAC — How to install
 Optional: for a deeper Protection scan (Safari data and Trash),
 turn on Super Mac in System Settings > Privacy & Security > Full Disk Access.
 
-Super Mac v0.9 beta. Requires macOS 13 Ventura or newer. Works on Apple Silicon and Intel Macs.
+Super Mac v0.9.1 beta. Requires macOS 13 Ventura or newer. Works on Apple Silicon and Intel Macs.
 Anything Super Mac removes from your files goes to the Trash first, so you can put it back.
 
 

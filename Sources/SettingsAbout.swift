@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ServiceManagement
 
 // MARK: - Shared pieces
 
@@ -265,7 +266,18 @@ struct AutomationPane: View {
                     GlassToggle(isOn: $p.memoryAlert)
                 }
             }
-            Label("Automation runs while Super Mac is open. Closing the window keeps it alive in the menu bar — turn on Launch at login in General so it's always on.",
+            if p.autoScan != .off && BackgroundAgent.needsApproval {
+                SettingCard(title: "One more step") {
+                    SettingRow(symbol: "exclamationmark.shield.fill", colors: [.amber, .coral], title: "Allow Super Mac in the background",
+                               subtitle: "macOS asks you once. Turn Super Mac on under Login Items › Allow in the Background.") {
+                        Button("Open Settings") { SMAppService.openSystemSettingsLoginItems() }
+                            .buttonStyle(GhostButtonStyle())
+                    }
+                }
+            }
+            Label(p.autoScan == .off
+                  ? "Pick a schedule and Autopilot keeps working even when Super Mac is closed."
+                  : "Autopilot keeps working even when Super Mac is closed. It only ever removes caches, logs, temp files and saved app states.",
                   systemImage: "info.circle.fill")
                 .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 6)
         }
@@ -343,6 +355,12 @@ struct GeneralPane: View {
                 SettingRow(symbol: "menubar.rectangle", colors: [.violet, .lilac], title: "Show free space in the menu bar",
                            subtitle: "See how much room you have left at a glance.") {
                     GlassToggle(isOn: $p.menuBarFreeSpace)
+                }
+            }
+            SettingCard(title: "Updates") {
+                SettingRow(symbol: "arrow.down.circle.fill", colors: [.mint, .teal], title: "Check for updates automatically",
+                           subtitle: "Asks GitHub for the latest version twice a day at most. Nothing about you is sent.") {
+                    GlassToggle(isOn: $p.autoUpdate, tint: .mint)
                 }
             }
             SettingCard(title: "Look & feel") {
@@ -637,7 +655,7 @@ struct BrandCapsule: View {
 }
 
 struct AboutScreen: View {
-    @StateObject private var updater = Updater()
+    @ObservedObject private var updater = Updater.shared
     @State private var appeared = false
     @State private var float = false
     @State private var spin = false
@@ -772,17 +790,26 @@ struct AboutScreen: View {
     @ViewBuilder var updateButton: some View {
         switch updater.state {
         case .available(let tag):
-            Button { NSWorkspace.shared.open(AppInfo.releasesURL) } label: { Label("Get \(tag)", systemImage: "arrow.down.circle.fill") }
+            Button { updater.install() } label: { Label("Update to \(tag)", systemImage: "arrow.down.circle.fill") }
                 .buttonStyle(PrimaryButtonStyle(colors: [.mint, .teal]))
+                .help("Downloads the new version, swaps it in and reopens Super Mac")
+        case .downloading, .installing:
+            Button {} label: {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small).tint(.white)
+                    Text(updater.state == .downloading ? "Downloading…" : "Installing…")
+                }
+            }
+            .buttonStyle(GhostButtonStyle()).disabled(true)
         case .checking:
             Button {} label: { HStack(spacing: 8) { ProgressView().controlSize(.small).tint(.white); Text("Checking…") } }
                 .buttonStyle(GhostButtonStyle()).disabled(true)
         case .upToDate:
             Button { updater.check() } label: { Label("Up to date", systemImage: "checkmark.circle.fill") }
                 .buttonStyle(GhostButtonStyle())
-        case .failed:
-            Button { updater.check() } label: { Label("Retry update check", systemImage: "arrow.clockwise") }
-                .buttonStyle(GhostButtonStyle())
+        case .failed(let why):
+            Button { updater.check() } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                .buttonStyle(GhostButtonStyle()).help(why)
         case .idle:
             Button { updater.check() } label: { Label("Check for updates", systemImage: "arrow.triangle.2.circlepath") }
                 .buttonStyle(GhostButtonStyle())
@@ -1001,11 +1028,11 @@ struct WhatsNewView: View {
     @State private var appeared = false
 
     let items: [(String, [Color], String, String)] = [
-        ("clock.arrow.2.circlepath", [.sky, .violet], "Autopilot", "Scheduled scans, auto-clean of safe junk and smart alerts."),
-        ("heart.text.square.fill", [.mint, .teal], "Mac Health", "A live score that tells you what needs attention."),
-        ("command", [.violet, .pinkish], "Command Palette", "Press ⌘K and type. Every action, from the keyboard."),
-        ("chart.line.downtrend.xyaxis", [.aqua, .sky], "Disk Forecast", "Know roughly how many days of space you have left."),
-        ("hand.draw.fill", [.amber, .coral], "Drag to uninstall", "Drop any app on Applications to remove it completely."),
+        ("arrow.down.circle.fill", [.mint, .teal], "Updates in one click", "Super Mac tells you when a new version is out and installs it for you."),
+        ("clock.arrow.2.circlepath", [.sky, .violet], "Autopilot, even when closed", "Scheduled care keeps running after you quit the app."),
+        ("trash.slash.fill", [.pinkish, .rose], "Safer Smart Care", "Run no longer empties your Trash. Only Cleanup does, after asking."),
+        ("bolt.fill", [.amber, .coral], "Lighter and faster", "Less redrawing, quicker duplicate search, no freezes during admin tasks."),
+        ("lightbulb.fill", [.violet, .pinkish], "Ideas and bug reports", "Send them from About or the Help menu, straight to the developer."),
     ]
 
     var body: some View {
@@ -1018,7 +1045,7 @@ struct WhatsNewView: View {
                             .shadow(color: .violet.opacity(0.6), radius: 18)
                     }
                     Text("WHAT'S NEW IN \(AppInfo.label.uppercased())").font(.system(size: 11, weight: .semibold)).kerning(2).foregroundStyle(.white.opacity(0.5))
-                    Text("Super Mac now looks after itself").font(.display(28, .bold)).tracking(-0.5)
+                    Text("Smoother, safer, always on").font(.display(28, .bold)).tracking(-0.5)
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(items.enumerated()), id: \.offset) { i, it in

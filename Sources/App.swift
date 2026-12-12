@@ -99,6 +99,8 @@ struct RootView: View {
                 .foregroundStyle(.white.opacity(0.35)).padding(.leading, 12).padding(.top, 14).padding(.bottom, 4)
             ForEach(Module.allCases.dropFirst()) { item($0) }
             Spacer()
+            UpdatePill { withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { s.page = .about } }
+                .padding(.bottom, 6)
             MiniStats(stats: s.stats).padding(.bottom, 8)
             HStack(spacing: 6) {
                 footerButton(.settings, "Settings", "gearshape.fill")
@@ -299,7 +301,7 @@ struct MenuBarLabel: View {
     }
 }
 
-@main
+// The entry point is `Main` in Background.swift: it starts this app, or the windowless background Autopilot.
 struct SuperMacApp: App {
     @StateObject private var state = AppState()
 
