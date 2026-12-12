@@ -725,9 +725,9 @@ struct AboutScreen: View {
         .padding(.horizontal, 40)
         .onAppear {
             withAnimation(.spring(response: 0.8, dampingFraction: 0.8)) { appeared = true }
-            withAnimation(.easeInOut(duration: 3.2).repeatForever()) { float = true }
-            withAnimation(.linear(duration: 10).repeatForever(autoreverses: false)) { spin = true }
         }
+        .ambientLoop($float, .easeInOut(duration: 3.2).repeatForever())
+        .ambientLoop($spin, .linear(duration: 10).repeatForever(autoreverses: false))
     }
 
     /// The developer photo treated like the 3D glass art: floating, glowing, with a glass rim.

@@ -163,7 +163,41 @@ struct FloatingArt: View {
                 .shadow(color: .black.opacity(0.45), radius: 30, y: 24)
                 .offset(y: up ? -6 : 6)
         }
-        .onAppear { withAnimation(.easeInOut(duration: 3.2).repeatForever()) { up = true } }
+        .ambientLoop($up, .easeInOut(duration: 3.2).repeatForever())
+    }
+}
+
+// MARK: - Ambient motion
+
+/// Whether decorative motion should run: only while Super Mac is the active window, and not with Reduce Motion
+/// (in macOS or in Super Mac). Idle animations were the app's main CPU cost while it sat open doing nothing.
+struct AmbientLoop: ViewModifier {
+    @Binding var on: Bool
+    let animation: Animation
+    @Environment(\.controlActiveState) private var active
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: update)
+            .onChangeCompat(of: active) { _ in update() }
+            .onChangeCompat(of: systemReduceMotion) { _ in update() }
+    }
+
+    private func update() {
+        if active != .inactive && !systemReduceMotion && !Prefs.shared.reduceMotion {
+            withAnimation(animation) { on = true }
+        } else {
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { on = false }
+        }
+    }
+}
+
+extension View {
+    /// A looping decorative animation that pauses when nobody is looking.
+    func ambientLoop(_ on: Binding<Bool>, _ animation: Animation) -> some View {
+        modifier(AmbientLoop(on: on, animation: animation))
     }
 }
 
@@ -182,7 +216,8 @@ struct AnimatedBackground: View {
         ZStack {
             Color(hex: 0x07060D)
             if #available(macOS 15, *) {
-                TimelineView(.animation(minimumInterval: 1 / 30, paused: paused)) { tl in
+                // The drift is very slow, so 15 frames a second looks the same as 30 at half the cost.
+                TimelineView(.animation(minimumInterval: 1 / 15, paused: paused)) { tl in
                     let t = tl.date.timeIntervalSinceReferenceDate
                     let a = Float(sin(t * 0.21)) * 0.18, b = Float(cos(t * 0.17)) * 0.18
                     MeshGradient(width: 3, height: 3, points: [
@@ -211,7 +246,7 @@ struct LegacyBlobs: View {
     var colors: [Color]
     var paused = false
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: paused)) { tl in
+        TimelineView(.animation(minimumInterval: 1 / 15, paused: paused)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 for (i, c) in [colors[0], colors[1], Color.violet].enumerated() {
@@ -324,7 +359,7 @@ struct OrbButton: View {
         }
         .buttonStyle(.plain)
         .onHover { h in withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { hover = h } }
-        .onAppear { withAnimation(.easeInOut(duration: 2.2).repeatForever()) { glow = true } }
+        .ambientLoop($glow, .easeInOut(duration: 2.2).repeatForever())
     }
 }
 
