@@ -84,7 +84,7 @@ struct Breathing: ViewModifier {
     @State private var on = false
     func body(content: Content) -> some View {
         content.scaleEffect(on ? 1.05 : 0.95)
-            .onAppear { withAnimation(.easeInOut(duration: 1.2).repeatForever()) { on = true } }
+            .ambientLoop($on, .easeInOut(duration: 1.2).repeatForever())
     }
 }
 
@@ -164,8 +164,8 @@ struct DoneScreen: View {
         }
         .onAppear {
             withAnimation(.spring(response: 0.6, dampingFraction: 0.55)) { pop = true }
-            withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { ripple = true }
         }
+        .ambientLoop($ripple, .easeOut(duration: 1.6).repeatForever(autoreverses: false))
     }
 }
 
