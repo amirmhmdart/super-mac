@@ -143,7 +143,7 @@ enum IgnoreListTests {
     }
 
     /// Autopilot only ever cleans what apps rebuild themselves.
-    static func autopilotKinds() {
+    @MainActor static func autopilotKinds() {
         let auto = Set(Automation.autoKinds)
         check(auto == [.caches, .logs, .temp, .savedState], "Autopilot cleans only caches, logs, temp files and saved states")
         check(!auto.contains(.trash), "Autopilot never empties the Trash")
