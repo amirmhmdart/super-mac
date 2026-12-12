@@ -119,7 +119,9 @@ Built with SwiftUI. Liquid Glass on macOS 26, with a material fallback on macOS 
 **Amir Mohamed**, Art Director.
 I got tired of paying a subscription just to keep my Mac tidy, so I designed the cleaner I actually wanted to use, and made it free. Ideas, bugs or just saying hi, all welcome.
 
-[Facebook](https://www.facebook.com/AmirMohamedArtX/) · [Instagram](https://www.instagram.com/amirmhmdart/) · [LinkedIn](https://www.linkedin.com/in/amirmhmdart/) · [Email](mailto:amirmhmdart@gmail.com)
+[Facebook](https://www.facebook.com/AmirMohamedArtX/) · [Instagram](https://www.instagram.com/amirmhmdart/) · [LinkedIn](https://www.linkedin.com/in/amirmhmdart/) · [Email](mailto:amir.dev.apps@gmail.com)
+
+Got an idea or found a bug? Use **About → Suggest an idea / Report a problem** in the app (or the Help menu), or write to **amir.dev.apps@gmail.com**.
 
 <br clear="left">
 

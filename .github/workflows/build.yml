@@ -1,0 +1,23 @@
+name: Build check
+
+# Compiles the app on a Mac for every push and pull request, so a change that
+# breaks the build shows a red cross on GitHub before it is merged.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  compile:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile for Apple Silicon and Intel
+        run: |
+          SDK=$(xcrun --sdk macosx --show-sdk-path)
+          swiftc --version
+          for arch in arm64 x86_64; do
+            swiftc -O -parse-as-library -swift-version 5 -sdk "$SDK" -target $arch-apple-macos13.0 \
+              Sources/*.swift -o "$RUNNER_TEMP/SuperMac-$arch"
+          done
+          lipo -info "$RUNNER_TEMP/SuperMac-arm64"

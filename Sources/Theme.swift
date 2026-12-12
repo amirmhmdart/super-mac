@@ -171,11 +171,18 @@ struct FloatingArt: View {
 
 struct AnimatedBackground: View {
     var colors: [Color]
+    @Environment(\.controlActiveState) private var active
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+
+    /// The background only moves while Super Mac is the window you're using: it freezes when you switch apps,
+    /// and when Reduce Motion is on in Super Mac or in macOS. Saves battery for an effect nobody sees.
+    private var paused: Bool { Prefs.shared.reduceMotion || systemReduceMotion || active == .inactive }
+
     var body: some View {
         ZStack {
             Color(hex: 0x07060D)
             if #available(macOS 15, *) {
-                TimelineView(.animation(minimumInterval: 1 / 30, paused: Prefs.shared.reduceMotion)) { tl in
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: paused)) { tl in
                     let t = tl.date.timeIntervalSinceReferenceDate
                     let a = Float(sin(t * 0.21)) * 0.18, b = Float(cos(t * 0.17)) * 0.18
                     MeshGradient(width: 3, height: 3, points: [
@@ -190,7 +197,7 @@ struct AnimatedBackground: View {
                     .blur(radius: 40)
                 }
             } else {
-                LegacyBlobs(colors: colors)
+                LegacyBlobs(colors: colors, paused: paused)
             }
             // vignette + subtle top light
             RadialGradient(colors: [.clear, .black.opacity(0.55)], center: .center, startRadius: 200, endRadius: 900)
@@ -202,8 +209,9 @@ struct AnimatedBackground: View {
 
 struct LegacyBlobs: View {
     var colors: [Color]
+    var paused = false
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: Prefs.shared.reduceMotion)) { tl in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: paused)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 for (i, c) in [colors[0], colors[1], Color.violet].enumerated() {

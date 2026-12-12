@@ -207,7 +207,13 @@ struct MiniStats: View {
 
 struct MenuBarPanel: View {
     @ObservedObject var s: AppState
+    @ObservedObject private var stats: LiveStats   // keeps the health score live
     @Environment(\.openWindow) private var openWindow
+
+    init(s: AppState) {
+        _s = ObservedObject(wrappedValue: s)
+        _stats = ObservedObject(wrappedValue: s.stats)
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
@@ -274,11 +280,18 @@ struct MenuBarPanel: View {
 
 struct MenuBarLabel: View {
     @ObservedObject var s: AppState
+    @ObservedObject private var stats: LiveStats
+
+    init(s: AppState) {
+        _s = ObservedObject(wrappedValue: s)
+        _stats = ObservedObject(wrappedValue: s.stats)
+    }
+
     var body: some View {
         if Prefs.shared.menuBarFreeSpace {
             HStack(spacing: 4) {
                 Image(systemName: "sparkles")
-                Text(fmt(s.stats.disk.free))
+                Text(fmt(stats.disk.free))
             }
         } else {
             Image(systemName: "sparkles")
@@ -304,6 +317,12 @@ struct SuperMacApp: App {
             }
             CommandGroup(replacing: .appInfo) {
                 Button("About Super Mac") { state.page = .about }
+            }
+            CommandGroup(replacing: .help) {
+                Button("Suggest an Idea…") { Feedback.suggest() }
+                Button("Report a Problem…") { Feedback.report() }
+                Divider()
+                Button("Super Mac on GitHub") { NSWorkspace.shared.open(AppInfo.repoURL) }
             }
             CommandMenu("Go") {
                 Button("Command Palette…") { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { state.showPalette.toggle() } }

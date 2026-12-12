@@ -169,6 +169,8 @@ final class CleanupModel: ObservableObject {
     var total: Int64 { groups.reduce(0) { $0 + $1.items.reduce(0) { $0 + $1.size } } }
     var selected: Int64 { groups.filter(\.enabled).reduce(0) { $0 + $1.size } }
     var includesTrash: Bool { groups.contains { $0.kind == .trash && $0.enabled && $0.size > 0 } }
+    /// What Smart Care's Run removes: everything ticked except the Trash, which is only emptied from Cleanup.
+    var selectedWithoutTrash: Int64 { groups.filter { $0.enabled && $0.kind != .trash }.reduce(0) { $0 + $1.size } }
 
     func scan() { Task { await performScan(animated: true) } }
 
@@ -194,8 +196,9 @@ final class CleanupModel: ObservableObject {
 
     func clean() { Task { await performClean() } }
 
-    func performClean() async {
-        let targets = groups.filter(\.enabled).flatMap { $0.items.filter(\.selected) }
+    /// `keepTrash`: Smart Care's one-button Run never empties the Trash (that deletes for good and is confirmed in Cleanup).
+    func performClean(keepTrash: Bool = false) async {
+        let targets = groups.filter { $0.enabled && !(keepTrash && $0.kind == .trash) }.flatMap { $0.items.filter(\.selected) }
         withAnimation(.smooth) { phase = .working; progress = 0; freed = 0; skipped = 0 }
         let n = max(targets.count, 1)
         for (i, item) in targets.enumerated() {
@@ -372,7 +375,7 @@ final class ProtectionModel: ObservableObject {
             if !system.isEmpty {
                 let trashDir = home(".Trash").path
                 let cmd = system.map { "mv -f \(shellQuote($0.path)) \(shellQuote(trashDir + "/"))" }.joined(separator: "; ")
-                _ = runAsAdmin(cmd)
+                _ = await runAsAdmin(cmd)
                 let left = system.filter { FS.exists($0) }.count
                 removed += system.count - left; failed += left
             }
@@ -483,7 +486,7 @@ final class PerformanceModel: ObservableObject {
             }
             let adminTasks = chosen.filter(\.admin)
             if !adminTasks.isEmpty {
-                if runAsAdmin(adminTasks.map(\.command).joined(separator: "; ")) { ok += adminTasks.count } else { fail += adminTasks.count }
+                if await runAsAdmin(adminTasks.map(\.command).joined(separator: "; ")) { ok += adminTasks.count } else { fail += adminTasks.count }
             }
             try? await Task.sleep(for: .milliseconds(700))
             message = fail == 0 ? "\(ok) maintenance task\(ok == 1 ? "" : "s") completed." :
@@ -675,7 +678,7 @@ final class AppsModel: ObservableObject {
             if !needAdmin.isEmpty {
                 let trashDir = home(".Trash").path
                 let cmd = needAdmin.map { "mv -f \(shellQuote($0.url.path)) \(shellQuote(trashDir + "/"))" }.joined(separator: "; ")
-                _ = runAsAdmin(cmd)
+                _ = await runAsAdmin(cmd)
                 for app in needAdmin {
                     if FS.exists(app.url) { failed.append(app.name) }
                     else { _ = FS.trash(app.leftovers.map(\.url).filter { !PrefKeys.mustKeep($0) }); removed += 1; freed += app.totalSize }
@@ -754,8 +757,14 @@ enum ClutterScanner {
         walk(roots, minSize: 512 << 10) { u, s, d in bySize[s, default: []].append((u, d)) }
         var groups: [DupGroup] = []
         for (size, files) in bySize where files.count > 1 {
+            // First compare only the first 64 KB: files of the same size that differ (most of them) are
+            // ruled out without reading them whole. Only files that still match are hashed in full.
+            var byHead: [String: [(URL, Date?)]] = [:]
+            for f in files { if let h = FS.sha256(f.0, limit: 64 << 10) { byHead[h, default: []].append(f) } }
             var byHash: [String: [(URL, Date?)]] = [:]
-            for f in files { if let h = FS.sha256(f.0) { byHash[h, default: []].append(f) } }
+            for (_, same) in byHead where same.count > 1 {
+                for f in same { if let h = FS.sha256(f.0) { byHash[h, default: []].append(f) } }
+            }
             for (_, same) in byHash where same.count > 1 {
                 let sorted = same.sorted { ($0.1 ?? .distantFuture) < ($1.1 ?? .distantFuture) }
                 let items = sorted.enumerated().map { i, f in
@@ -945,7 +954,7 @@ final class SmartCareModel: ObservableObject {
             withAnimation(.smooth) { phase = .working }
             summary = []
             let before = SysInfo.disk().free
-            await s.cleanup.performClean()
+            await s.cleanup.performClean(keepTrash: true)
             freed = s.cleanup.freed
             summary.append("Removed \(fmt(s.cleanup.freed)) of junk")
             let threats = s.protection.threats.filter(\.selected).map(\.url).filter { $0.path.hasPrefix(homePath) }
@@ -990,9 +999,11 @@ final class AppState: ObservableObject {
     private var bag: [AnyCancellable] = []
 
     /// Child models publish their own changes; re-publish them so any view observing AppState stays current.
+    /// Live stats are left out on purpose: they tick every 2 seconds, and forwarding them redrew the whole window
+    /// each time. Views that show them observe `stats` directly (MiniStats, HealthStrip, HealthBadge…).
     init() {
         let children: [ObservableObjectPublisher] = [
-            stats.objectWillChange, smart.objectWillChange, cleanup.objectWillChange, protection.objectWillChange,
+            smart.objectWillChange, cleanup.objectWillChange, protection.objectWillChange,
             performance.objectWillChange, apps.objectWillChange, clutter.objectWillChange, lens.objectWillChange,
             Prefs.shared.objectWillChange, History.shared.objectWillChange, Automation.shared.objectWillChange,
         ]

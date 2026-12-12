@@ -551,7 +551,8 @@ struct Social: Identifiable {
 
 enum Developer {
     static let name = "Amir Mohamed"
-    static let email = "amirmhmdart@gmail.com"
+    /// Suggestions, bug reports and hellos all land here.
+    static let email = "amir.dev.apps@gmail.com"
     static let links: [Social] = [
         Social(id: "facebook", name: "Facebook", handle: "AmirMohamedArtX", url: URL(string: "https://www.facebook.com/AmirMohamedArtX/")!,
                colors: [Color(hex: 0x3B8BFF), Color(hex: 0x0A5BD3)], glyph: "brand_facebook", symbol: nil),
@@ -562,9 +563,36 @@ enum Developer {
                colors: [Color(hex: 0x2D8CFF), Color(hex: 0x0A66C2)], glyph: "brand_linkedin", symbol: nil),
         Social(id: "github", name: "GitHub", handle: "amirmhmdart", url: URL(string: "https://github.com/amirmhmdart")!,
                colors: [Color(hex: 0x57606A), Color(hex: 0x1F2328)], glyph: "brand_github", symbol: nil),
-        Social(id: "email", name: "Email", handle: email, url: URL(string: "mailto:\(email)?subject=Super%20Mac")!,
+        Social(id: "email", name: "Email", handle: email, url: Feedback.mail("Super Mac · Hello"),
                colors: [Color(hex: 0xFF6B5E), Color(hex: 0xD93025)], glyph: nil, symbol: "envelope.fill"),
     ]
+}
+
+/// Pre-filled emails to the developer: the subject says what it is, and a bug report carries the details needed to fix it.
+enum Feedback {
+    static func mail(_ subject: String, details: Bool = false) -> URL {
+        var body = "\n\n"
+        if details {
+            let os = ProcessInfo.processInfo.operatingSystemVersion
+            #if arch(arm64)
+            let chip = "Apple Silicon"
+            #else
+            let chip = "Intel"
+            #endif
+            body = "What happened, and what did you expect?\n\n\n"
+                + "— Details that help (leave as is) —\n"
+                + "Super Mac \(AppInfo.label)\n"
+                + "macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) · \(chip)\n"
+        }
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = Developer.email
+        c.queryItems = [URLQueryItem(name: "subject", value: subject), URLQueryItem(name: "body", value: body)]
+        return c.url ?? URL(string: "mailto:\(Developer.email)")!
+    }
+
+    @MainActor static func suggest() { NSWorkspace.shared.open(mail("Super Mac · Idea")) }
+    @MainActor static func report() { NSWorkspace.shared.open(mail("Super Mac · Problem", details: true)) }
 }
 
 /// Social link as a Liquid Glass capsule — same family as the feature pills on every module page.
@@ -660,6 +688,15 @@ struct AboutScreen: View {
                 .font(.system(size: 12)).foregroundStyle(.white.opacity(copied ? 0.9 : 0.45))
             }
             .buttonStyle(.plain).padding(.top, 14).help("Copy email")
+            .opacity(appeared ? 1 : 0)
+
+            HStack(spacing: 10) {
+                Button { Feedback.suggest() } label: { Label("Suggest an idea", systemImage: "lightbulb.fill") }
+                    .buttonStyle(GhostButtonStyle()).help("Anything you wish Super Mac did")
+                Button { Feedback.report() } label: { Label("Report a problem", systemImage: "ladybug.fill") }
+                    .buttonStyle(GhostButtonStyle()).help("Opens an email with your Mac and app version filled in")
+            }
+            .padding(.top, 12)
             .opacity(appeared ? 1 : 0)
 
             Spacer(minLength: 10)
@@ -789,6 +826,13 @@ struct AutopilotChip: View {
 
 struct HealthBadge: View {
     @ObservedObject var s: AppState
+    @ObservedObject private var stats: LiveStats   // the score uses live disk and memory figures
+
+    init(s: AppState) {
+        _s = ObservedObject(wrappedValue: s)
+        _stats = ObservedObject(wrappedValue: s.stats)
+    }
+
     var body: some View {
         let r = HealthReport.compute(s)
         HStack(spacing: 10) {
@@ -847,6 +891,12 @@ struct CommandPalette: View {
             settings(.general, "Launch at login, Dock, menu bar"),
             PaletteItem(id: "trash", title: "Open Trash", subtitle: "See what's waiting to be emptied", symbol: "trash.fill", colors: [.pinkish, .rose]) {
                 NSWorkspace.shared.open(home(".Trash"))
+            },
+            PaletteItem(id: "idea", title: "Suggest an Idea", subtitle: "Email the developer anything you wish Super Mac did", symbol: "lightbulb.fill", colors: [.amber, .coral]) {
+                Feedback.suggest()
+            },
+            PaletteItem(id: "bug", title: "Report a Problem", subtitle: "Opens an email with your Mac and app version filled in", symbol: "ladybug.fill", colors: [.coral, .rose]) {
+                Feedback.report()
             },
             PaletteItem(id: "about", title: "About Super Mac", subtitle: "Version, updates and the maker", symbol: "info.circle.fill", colors: [.violet, .pinkish]) { s.page = .about },
         ]

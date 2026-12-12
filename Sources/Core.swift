@@ -5,11 +5,15 @@ import Darwin
 
 // MARK: - Basics
 
-func fmt(_ bytes: Int64) -> String {
+/// Byte sizes are formatted on every redraw, so the formatter is made once.
+/// ByteCountFormatter is thread-safe once configured (scanners call this off the main thread too).
+private let byteFormatter: ByteCountFormatter = {
     let f = ByteCountFormatter()
     f.countStyle = .file
-    return f.string(fromByteCount: bytes)
-}
+    return f
+}()
+
+func fmt(_ bytes: Int64) -> String { byteFormatter.string(fromByteCount: bytes) }
 
 func relativeDate(_ d: Date?) -> String {
     guard let d else { return "Never" }
@@ -71,11 +75,16 @@ enum FS {
         return failed
     }
 
-    static func sha256(_ url: URL) -> String? {
+    /// SHA-256 of the file, or of its first `limit` bytes (a cheap first pass when looking for duplicates).
+    static func sha256(_ url: URL, limit: Int = .max) -> String? {
         guard let h = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? h.close() }
         var hasher = SHA256()
-        while let chunk = try? h.read(upToCount: 1 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
+        var left = limit
+        while left > 0, let chunk = try? h.read(upToCount: min(1 << 20, left)), !chunk.isEmpty {
+            hasher.update(data: chunk)
+            left -= chunk.count
+        }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
@@ -93,7 +102,8 @@ func shell(_ launchPath: String, _ args: [String]) -> String {
     p.arguments = args
     let pipe = Pipe()
     p.standardOutput = pipe
-    p.standardError = Pipe()
+    // An unread stderr pipe can fill up and freeze the command, so its output is discarded.
+    p.standardError = FileHandle.nullDevice
     do { try p.run() } catch { return "" }
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
@@ -101,13 +111,22 @@ func shell(_ launchPath: String, _ args: [String]) -> String {
 }
 
 /// Runs commands as administrator. macOS shows its own password dialog — Super Mac never sees the password.
-@MainActor
-func runAsAdmin(_ command: String) -> Bool {
+/// Runs through `osascript` off the main thread, so the window keeps drawing while a slow task
+/// (purging memory, thinning snapshots) works. True when the user approved and the commands succeeded.
+func runAsAdmin(_ command: String) async -> Bool {
     let escaped = command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-    let script = NSAppleScript(source: "do shell script \"\(escaped)\" with administrator privileges")
-    var err: NSDictionary?
-    script?.executeAndReturnError(&err)
-    return err == nil
+    let prompt = "Super Mac needs your administrator password to finish this task."
+    let source = "do shell script \"\(escaped)\" with prompt \"\(prompt)\" with administrator privileges"
+    return await Task.detached(priority: .userInitiated) { () -> Bool in
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", source]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return false }
+        p.waitUntilExit()
+        return p.terminationStatus == 0
+    }.value
 }
 
 func shellQuote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
@@ -147,7 +166,8 @@ enum SysInfo {
         }
         guard r == KERN_SUCCESS else { return 0 }
         let page = UInt64(vm_kernel_page_size)
-        let app = UInt64(stats.internal_page_count) - UInt64(stats.purgeable_count)
+        let internalPages = UInt64(stats.internal_page_count), purgeable = UInt64(stats.purgeable_count)
+        let app = internalPages > purgeable ? internalPages - purgeable : 0
         return (app + UInt64(stats.wire_count) + UInt64(stats.compressor_page_count)) * page
     }
 
