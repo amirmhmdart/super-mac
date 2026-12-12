@@ -125,7 +125,7 @@ struct SmartResults: View {
                 .padding(.horizontal, 32).padding(.vertical, 18)
             }
             .scrollIndicators(.hidden)
-            BottomBar(module: .smartCare, title: "Run", detail: fmt(s.cleanup.selected), disabled: false, action: { s.smart.run(s) }) {
+            BottomBar(module: .smartCare, title: "Run", detail: fmt(s.cleanup.selectedWithoutTrash), disabled: false, action: { s.smart.run(s) }) {
                 Button { s.smart.scan(s) } label: { Label("Rescan", systemImage: "arrow.clockwise") }.buttonStyle(GhostButtonStyle())
             }
         }

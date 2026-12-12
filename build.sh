@@ -4,10 +4,12 @@ set -e
 cd "$(dirname "$0")"
 APP=build/SuperMac.app
 ART=art
-rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/AppIcon.iconset
+rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Library/LaunchAgents" build/AppIcon.iconset
 
 # The newest SDK's SwiftUI needs Xcode's macro plugins; the macOS 26 SDK works with Command Line Tools alone.
 SDK=$(ls -d /Library/Developer/CommandLineTools/SDKs/MacOSX26*.sdk 2>/dev/null | sort -V | tail -1)
+# Otherwise (e.g. a CI Mac with Xcode) use whatever SDK xcrun finds.
+[[ -n "$SDK" ]] || SDK=$(xcrun --sdk macosx --show-sdk-path)
 # Universal binary: Apple Silicon + Intel
 for arch in arm64 x86_64; do
   swiftc -O -parse-as-library -swift-version 5 -sdk "$SDK" -target $arch-apple-macos13.0 \
@@ -19,6 +21,9 @@ lipo -create build/SuperMac-arm64 build/SuperMac-x86_64 -output "$APP/Contents/M
 for n in smart_care cleanup protection performance applications clutter space_lens automation settings; do
   sips -Z 512 "$ART/$n.png" --out "$APP/Contents/Resources/$n.png" >/dev/null
 done
+
+# Background Autopilot: the launch agent macOS runs once an hour (registered with SMAppService)
+cp assets/app.supermac.autopilot.plist "$APP/Contents/Library/LaunchAgents/"
 
 # About page: developer photo + white brand glyphs
 sips -Z 400 assets/developer.jpg --out "$APP/Contents/Resources/developer.png" -s format png >/dev/null
@@ -46,8 +51,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleExecutable</key><string>SuperMac</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.9</string>
-  <key>CFBundleVersion</key><string>9</string>
+  <key>CFBundleShortVersionString</key><string>0.9.1</string>
+  <key>CFBundleVersion</key><string>10</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>

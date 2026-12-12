@@ -99,6 +99,8 @@ struct RootView: View {
                 .foregroundStyle(.white.opacity(0.35)).padding(.leading, 12).padding(.top, 14).padding(.bottom, 4)
             ForEach(Module.allCases.dropFirst()) { item($0) }
             Spacer()
+            UpdatePill { withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { s.page = .about } }
+                .padding(.bottom, 6)
             MiniStats(stats: s.stats).padding(.bottom, 8)
             HStack(spacing: 6) {
                 footerButton(.settings, "Settings", "gearshape.fill")
@@ -207,7 +209,13 @@ struct MiniStats: View {
 
 struct MenuBarPanel: View {
     @ObservedObject var s: AppState
+    @ObservedObject private var stats: LiveStats   // keeps the health score live
     @Environment(\.openWindow) private var openWindow
+
+    init(s: AppState) {
+        _s = ObservedObject(wrappedValue: s)
+        _stats = ObservedObject(wrappedValue: s.stats)
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
@@ -274,11 +282,18 @@ struct MenuBarPanel: View {
 
 struct MenuBarLabel: View {
     @ObservedObject var s: AppState
+    @ObservedObject private var stats: LiveStats
+
+    init(s: AppState) {
+        _s = ObservedObject(wrappedValue: s)
+        _stats = ObservedObject(wrappedValue: s.stats)
+    }
+
     var body: some View {
         if Prefs.shared.menuBarFreeSpace {
             HStack(spacing: 4) {
                 Image(systemName: "sparkles")
-                Text(fmt(s.stats.disk.free))
+                Text(fmt(stats.disk.free))
             }
         } else {
             Image(systemName: "sparkles")
@@ -286,7 +301,7 @@ struct MenuBarLabel: View {
     }
 }
 
-@main
+// The entry point is `Main` in Background.swift: it starts this app, or the windowless background Autopilot.
 struct SuperMacApp: App {
     @StateObject private var state = AppState()
 
@@ -304,6 +319,12 @@ struct SuperMacApp: App {
             }
             CommandGroup(replacing: .appInfo) {
                 Button("About Super Mac") { state.page = .about }
+            }
+            CommandGroup(replacing: .help) {
+                Button("Suggest an Idea…") { Feedback.suggest() }
+                Button("Report a Problem…") { Feedback.report() }
+                Divider()
+                Button("Super Mac on GitHub") { NSWorkspace.shared.open(AppInfo.repoURL) }
             }
             CommandMenu("Go") {
                 Button("Command Palette…") { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { state.showPalette.toggle() } }

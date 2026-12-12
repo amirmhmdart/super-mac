@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ServiceManagement
 
 // MARK: - Shared pieces
 
@@ -265,7 +266,18 @@ struct AutomationPane: View {
                     GlassToggle(isOn: $p.memoryAlert)
                 }
             }
-            Label("Automation runs while Super Mac is open. Closing the window keeps it alive in the menu bar — turn on Launch at login in General so it's always on.",
+            if p.autoScan != .off && BackgroundAgent.needsApproval {
+                SettingCard(title: "One more step") {
+                    SettingRow(symbol: "exclamationmark.shield.fill", colors: [.amber, .coral], title: "Allow Super Mac in the background",
+                               subtitle: "macOS asks you once. Turn Super Mac on under Login Items › Allow in the Background.") {
+                        Button("Open Settings") { SMAppService.openSystemSettingsLoginItems() }
+                            .buttonStyle(GhostButtonStyle())
+                    }
+                }
+            }
+            Label(p.autoScan == .off
+                  ? "Pick a schedule and Autopilot keeps working even when Super Mac is closed."
+                  : "Autopilot keeps working even when Super Mac is closed. It only ever removes caches, logs, temp files and saved app states.",
                   systemImage: "info.circle.fill")
                 .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 6)
         }
@@ -343,6 +355,12 @@ struct GeneralPane: View {
                 SettingRow(symbol: "menubar.rectangle", colors: [.violet, .lilac], title: "Show free space in the menu bar",
                            subtitle: "See how much room you have left at a glance.") {
                     GlassToggle(isOn: $p.menuBarFreeSpace)
+                }
+            }
+            SettingCard(title: "Updates") {
+                SettingRow(symbol: "arrow.down.circle.fill", colors: [.mint, .teal], title: "Check for updates automatically",
+                           subtitle: "Asks GitHub for the latest version twice a day at most. Nothing about you is sent.") {
+                    GlassToggle(isOn: $p.autoUpdate, tint: .mint)
                 }
             }
             SettingCard(title: "Look & feel") {
@@ -551,7 +569,8 @@ struct Social: Identifiable {
 
 enum Developer {
     static let name = "Amir Mohamed"
-    static let email = "amirmhmdart@gmail.com"
+    /// Suggestions, bug reports and hellos all land here.
+    static let email = "amir.dev.apps@gmail.com"
     static let links: [Social] = [
         Social(id: "facebook", name: "Facebook", handle: "AmirMohamedArtX", url: URL(string: "https://www.facebook.com/AmirMohamedArtX/")!,
                colors: [Color(hex: 0x3B8BFF), Color(hex: 0x0A5BD3)], glyph: "brand_facebook", symbol: nil),
@@ -562,9 +581,36 @@ enum Developer {
                colors: [Color(hex: 0x2D8CFF), Color(hex: 0x0A66C2)], glyph: "brand_linkedin", symbol: nil),
         Social(id: "github", name: "GitHub", handle: "amirmhmdart", url: URL(string: "https://github.com/amirmhmdart")!,
                colors: [Color(hex: 0x57606A), Color(hex: 0x1F2328)], glyph: "brand_github", symbol: nil),
-        Social(id: "email", name: "Email", handle: email, url: URL(string: "mailto:\(email)?subject=Super%20Mac")!,
+        Social(id: "email", name: "Email", handle: email, url: Feedback.mail("Super Mac · Hello"),
                colors: [Color(hex: 0xFF6B5E), Color(hex: 0xD93025)], glyph: nil, symbol: "envelope.fill"),
     ]
+}
+
+/// Pre-filled emails to the developer: the subject says what it is, and a bug report carries the details needed to fix it.
+enum Feedback {
+    static func mail(_ subject: String, details: Bool = false) -> URL {
+        var body = "\n\n"
+        if details {
+            let os = ProcessInfo.processInfo.operatingSystemVersion
+            #if arch(arm64)
+            let chip = "Apple Silicon"
+            #else
+            let chip = "Intel"
+            #endif
+            body = "What happened, and what did you expect?\n\n\n"
+                + "— Details that help (leave as is) —\n"
+                + "Super Mac \(AppInfo.label)\n"
+                + "macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) · \(chip)\n"
+        }
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = Developer.email
+        c.queryItems = [URLQueryItem(name: "subject", value: subject), URLQueryItem(name: "body", value: body)]
+        return c.url ?? URL(string: "mailto:\(Developer.email)")!
+    }
+
+    @MainActor static func suggest() { NSWorkspace.shared.open(mail("Super Mac · Idea")) }
+    @MainActor static func report() { NSWorkspace.shared.open(mail("Super Mac · Problem", details: true)) }
 }
 
 /// Social link as a Liquid Glass capsule — same family as the feature pills on every module page.
@@ -609,7 +655,7 @@ struct BrandCapsule: View {
 }
 
 struct AboutScreen: View {
-    @StateObject private var updater = Updater()
+    @ObservedObject private var updater = Updater.shared
     @State private var appeared = false
     @State private var float = false
     @State private var spin = false
@@ -660,6 +706,15 @@ struct AboutScreen: View {
                 .font(.system(size: 12)).foregroundStyle(.white.opacity(copied ? 0.9 : 0.45))
             }
             .buttonStyle(.plain).padding(.top, 14).help("Copy email")
+            .opacity(appeared ? 1 : 0)
+
+            HStack(spacing: 10) {
+                Button { Feedback.suggest() } label: { Label("Suggest an idea", systemImage: "lightbulb.fill") }
+                    .buttonStyle(GhostButtonStyle()).help("Anything you wish Super Mac did")
+                Button { Feedback.report() } label: { Label("Report a problem", systemImage: "ladybug.fill") }
+                    .buttonStyle(GhostButtonStyle()).help("Opens an email with your Mac and app version filled in")
+            }
+            .padding(.top, 12)
             .opacity(appeared ? 1 : 0)
 
             Spacer(minLength: 10)
@@ -735,17 +790,26 @@ struct AboutScreen: View {
     @ViewBuilder var updateButton: some View {
         switch updater.state {
         case .available(let tag):
-            Button { NSWorkspace.shared.open(AppInfo.releasesURL) } label: { Label("Get \(tag)", systemImage: "arrow.down.circle.fill") }
+            Button { updater.install() } label: { Label("Update to \(tag)", systemImage: "arrow.down.circle.fill") }
                 .buttonStyle(PrimaryButtonStyle(colors: [.mint, .teal]))
+                .help("Downloads the new version, swaps it in and reopens Super Mac")
+        case .downloading, .installing:
+            Button {} label: {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small).tint(.white)
+                    Text(updater.state == .downloading ? "Downloading…" : "Installing…")
+                }
+            }
+            .buttonStyle(GhostButtonStyle()).disabled(true)
         case .checking:
             Button {} label: { HStack(spacing: 8) { ProgressView().controlSize(.small).tint(.white); Text("Checking…") } }
                 .buttonStyle(GhostButtonStyle()).disabled(true)
         case .upToDate:
             Button { updater.check() } label: { Label("Up to date", systemImage: "checkmark.circle.fill") }
                 .buttonStyle(GhostButtonStyle())
-        case .failed:
-            Button { updater.check() } label: { Label("Retry update check", systemImage: "arrow.clockwise") }
-                .buttonStyle(GhostButtonStyle())
+        case .failed(let why):
+            Button { updater.check() } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                .buttonStyle(GhostButtonStyle()).help(why)
         case .idle:
             Button { updater.check() } label: { Label("Check for updates", systemImage: "arrow.triangle.2.circlepath") }
                 .buttonStyle(GhostButtonStyle())
@@ -789,6 +853,13 @@ struct AutopilotChip: View {
 
 struct HealthBadge: View {
     @ObservedObject var s: AppState
+    @ObservedObject private var stats: LiveStats   // the score uses live disk and memory figures
+
+    init(s: AppState) {
+        _s = ObservedObject(wrappedValue: s)
+        _stats = ObservedObject(wrappedValue: s.stats)
+    }
+
     var body: some View {
         let r = HealthReport.compute(s)
         HStack(spacing: 10) {
@@ -847,6 +918,12 @@ struct CommandPalette: View {
             settings(.general, "Launch at login, Dock, menu bar"),
             PaletteItem(id: "trash", title: "Open Trash", subtitle: "See what's waiting to be emptied", symbol: "trash.fill", colors: [.pinkish, .rose]) {
                 NSWorkspace.shared.open(home(".Trash"))
+            },
+            PaletteItem(id: "idea", title: "Suggest an Idea", subtitle: "Email the developer anything you wish Super Mac did", symbol: "lightbulb.fill", colors: [.amber, .coral]) {
+                Feedback.suggest()
+            },
+            PaletteItem(id: "bug", title: "Report a Problem", subtitle: "Opens an email with your Mac and app version filled in", symbol: "ladybug.fill", colors: [.coral, .rose]) {
+                Feedback.report()
             },
             PaletteItem(id: "about", title: "About Super Mac", subtitle: "Version, updates and the maker", symbol: "info.circle.fill", colors: [.violet, .pinkish]) { s.page = .about },
         ]
@@ -951,11 +1028,11 @@ struct WhatsNewView: View {
     @State private var appeared = false
 
     let items: [(String, [Color], String, String)] = [
-        ("clock.arrow.2.circlepath", [.sky, .violet], "Autopilot", "Scheduled scans, auto-clean of safe junk and smart alerts."),
-        ("heart.text.square.fill", [.mint, .teal], "Mac Health", "A live score that tells you what needs attention."),
-        ("command", [.violet, .pinkish], "Command Palette", "Press ⌘K and type. Every action, from the keyboard."),
-        ("chart.line.downtrend.xyaxis", [.aqua, .sky], "Disk Forecast", "Know roughly how many days of space you have left."),
-        ("hand.draw.fill", [.amber, .coral], "Drag to uninstall", "Drop any app on Applications to remove it completely."),
+        ("arrow.down.circle.fill", [.mint, .teal], "Updates in one click", "Super Mac tells you when a new version is out and installs it for you."),
+        ("clock.arrow.2.circlepath", [.sky, .violet], "Autopilot, even when closed", "Scheduled care keeps running after you quit the app."),
+        ("trash.slash.fill", [.pinkish, .rose], "Safer Smart Care", "Run no longer empties your Trash. Only Cleanup does, after asking."),
+        ("bolt.fill", [.amber, .coral], "Lighter and faster", "Less redrawing, quicker duplicate search, no freezes during admin tasks."),
+        ("lightbulb.fill", [.violet, .pinkish], "Ideas and bug reports", "Send them from About or the Help menu, straight to the developer."),
     ]
 
     var body: some View {
@@ -968,7 +1045,7 @@ struct WhatsNewView: View {
                             .shadow(color: .violet.opacity(0.6), radius: 18)
                     }
                     Text("WHAT'S NEW IN \(AppInfo.label.uppercased())").font(.system(size: 11, weight: .semibold)).kerning(2).foregroundStyle(.white.opacity(0.5))
-                    Text("Super Mac now looks after itself").font(.display(28, .bold)).tracking(-0.5)
+                    Text("Smoother, safer, always on").font(.display(28, .bold)).tracking(-0.5)
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(items.enumerated()), id: \.offset) { i, it in
