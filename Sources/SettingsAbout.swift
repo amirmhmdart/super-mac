@@ -1028,10 +1028,10 @@ struct WhatsNewView: View {
     @State private var appeared = false
 
     let items: [(String, [Color], String, String)] = [
+        ("bolt.fill", [.amber, .coral], "Lighter while it's open", "Animations pause when you switch to another app, so Super Mac does less work."),
         ("arrow.down.circle.fill", [.mint, .teal], "Updates in one click", "Super Mac tells you when a new version is out and installs it for you."),
         ("clock.arrow.2.circlepath", [.sky, .violet], "Autopilot, even when closed", "Scheduled care keeps running after you quit the app."),
         ("trash.slash.fill", [.pinkish, .rose], "Safer Smart Care", "Run no longer empties your Trash. Only Cleanup does, after asking."),
-        ("bolt.fill", [.amber, .coral], "Lighter and faster", "Less redrawing, quicker duplicate search, no freezes during admin tasks."),
         ("lightbulb.fill", [.violet, .pinkish], "Ideas and bug reports", "Send them from About or the Help menu, straight to the developer."),
     ]
 

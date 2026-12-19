@@ -21,7 +21,7 @@
 
 ## Download
 
-**[⬇ Download Super Mac v0.9.1 beta (.dmg)](https://github.com/amirmhmdart/super-mac/releases/latest)**
+**[⬇ Download Super Mac v0.9.2 beta (.dmg)](https://github.com/amirmhmdart/super-mac/releases/latest)**
 
 1. Open the DMG and drag **Super Mac** to **Applications**.
 2. Open it. The first time, macOS says it can't verify the developer (the app isn't from the App Store).

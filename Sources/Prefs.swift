@@ -7,8 +7,8 @@ import ServiceManagement
 // MARK: - App info
 
 enum AppInfo {
-    static let version = "0.9.1"
-    static let label = "v0.9.1 beta"
+    static let version = "0.9.2"
+    static let label = "v0.9.2 beta"
     static let repo = "amirmhmdart/super-mac"
     static let repoURL = URL(string: "https://github.com/\(repo)")!
     static let releasesURL = URL(string: "https://github.com/\(repo)/releases/latest")!
