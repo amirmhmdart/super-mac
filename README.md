@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="art/logo_a.png" width="140" alt="Super Mac icon">
+  <a href="https://github.com/amirmhmdart/super-mac/releases/latest"><img src="docs/cover.jpg" width="100%" alt="Super Mac"></a>
 </p>
 
 <h1 align="center">Super Mac</h1>
@@ -15,10 +15,6 @@
   <img src="https://img.shields.io/badge/Apple%20Silicon%20%26%20Intel-universal-EC4899" alt="Universal">
   <img src="https://img.shields.io/badge/price-free-10B981" alt="Free">
   <img src="https://img.shields.io/badge/license-MIT-3B82F6" alt="MIT">
-</p>
-
-<p align="center">
-  <img src="docs/banner.jpg" width="880" alt="Super Mac">
 </p>
 
 ---
